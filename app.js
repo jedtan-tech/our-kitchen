@@ -92,21 +92,26 @@ const have = n => getFridge().includes(n.toLowerCase());
 const staple = n => !!(FOODS[n.toLowerCase()] || [])[3];
 
 /* ---------- views ---------- */
-const ICON = { '': '🍽️', Chicken: '🍗', Pork: '🥓', Beef: '🥩', Fish: '🐟', Seafood: '🦐', 'Egg & Tofu': '🥚', Veg: '🥬', Rice: '🍚', Noodles: '🍜', Soup: '🥣' };
+const SVG = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const HEART = on => SVG(`<path ${on ? 'fill="currentColor"' : ''} d="M12 20s-8-4.8-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6.2-8 11-8 11z"/>`);
+const PREV = SVG('<path d="M18 6l-8 6 8 6zM7 6v12"/>'), NEXT = SVG('<path d="M6 6l8 6-8 6zM17 6v12"/>'), PLAY = SVG('<path fill="currentColor" d="M8 5l11 7-11 7z"/>'), PAUSE = SVG('<path d="M9 5v14M15 5v14"/>'), SOUND = SVG('<path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/>');
 const favs = () => state('favs', { ids: [] }).ids;
 const covers = () => state('covers', {});
 const total = r => r.steps.reduce((a, s) => a + s.min, 0);
 const level = r => r.steps.length <= 3 && r.ing.length <= 8 ? 'Easy' : total(r) > 45 ? 'Slow cook' : 'Medium';
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-function art(r) {
-  const c = covers()[r.id], cat = r.cats[0] || '';
-  return c ? `<img class="art" data-photo="${esc(c)}" alt="">` : `<div class="art t${Math.max(0, CATS.indexOf(cat))}"><span>${ICON[cat] || '🍽️'}</span></div>`;
+function art(r, size = 330) {
+  const c = covers()[r.id], s = PHOTOS[r.id];
+  if (c) return `<img class="art" data-photo="${esc(c)}" alt="">`;
+  if (s) return `<img class="art" src="${esc(s[0].replace('/960px-', `/${size}px-`))}" alt="" loading="lazy">`;
+  return `<div class="art none">${esc(r.name.charAt(0))}</div>`;
 }
+const meta = r => { const a = avg(r.id); return `${total(r)} min · ${nutrition(r).kcal} kcal${a ? ` · <span class="star">★ ${a.toFixed(1)}</span>` : ''}`; };
 function tile(r, note = '') {
-  const a = avg(r.id), fav = favs().includes(r.id);
-  return `<article class="tile"><div class="pic" data-act="open" data-id="${esc(r.id)}">${art(r)}<button class="round tr ${fav ? 'fav' : ''}" data-act="fav" data-id="${esc(r.id)}" aria-label="Favourite">${fav ? '♥' : '♡'}</button><button class="round tl" data-act="add" data-id="${esc(r.id)}" aria-label="Add to plan">＋</button><h4>${esc(r.name)}</h4></div>
-  <div class="meta"><span>⏱ ${total(r)} min</span><span>🔥 ${nutrition(r).kcal} kcal</span>${a ? `<span class="star">★ ${a.toFixed(1)}</span>` : ''}</div>${note ? `<div class="muted pad">${note}</div>` : ''}<button class="cta small" data-act="cookone" data-id="${esc(r.id)}">Start cooking</button></article>`;
+  const fav = favs().includes(r.id);
+  return `<article class="tile" data-act="open" data-id="${esc(r.id)}"><div class="pic">${art(r)}<button class="heart ${fav ? 'fav' : ''}" data-act="fav" data-id="${esc(r.id)}" aria-label="Favourite">${HEART(fav)}</button></div><h3>${esc(r.name)}</h3><p class="muted">${meta(r)}</p>${note ? `<p class="muted">${note}</p>` : ''}</article>`;
 }
+const tabs = (items, cur, act) => `<div class="tabs">${items.map(([k, t]) => `<button class="${cur === k ? 'on' : ''}" data-act="${act}" data-v="${esc(k)}">${esc(t)}</button>`).join('')}</div>`;
 const grid = (l, empty) => l.length ? `<div class="grid">${l.join('')}</div>` : `<p class="muted">${empty}</p>`;
 function matches() {
   let l = recipes();
@@ -117,9 +122,9 @@ function matches() {
 }
 const dishList = () => grid(matches().map(r => tile(r)), 'Nothing here yet.');
 function vDishes() {
-  return `<div class="row"><h2>Our recipes</h2><button class="small" data-act="new">＋ Add ours</button></div><input id="q" class="search" placeholder="🔍 Search dish or ingredient" value="${esc(filter.q)}">
-  <div class="chips">${['', ...CATS].map(c => `<button class="cat ${filter.cat === c ? 'on' : ''}" data-act="cat" data-v="${esc(c)}"><span>${ICON[c]}</span>${esc(c || 'All')}</button>`).join('')}</div>
-  <div class="seg">${[['', 'All'], ['fav', '♥ Favourites'], ['own', 'Our family']].map(([k, t]) => `<button class="${(filter.set || '') === k ? 'on' : ''}" data-act="set" data-v="${k}">${t}</button>`).join('')}</div>
+  return `<div class="head"><h1>Recipes</h1><button class="link" data-act="new">Add ours</button></div><input id="q" class="search" placeholder="Search dish or ingredient" value="${esc(filter.q)}">
+  <div class="chips">${['', ...CATS].map(c => `<button class="chip ${filter.cat === c ? 'on' : ''}" data-act="cat" data-v="${esc(c)}">${esc(c || 'All')}</button>`).join('')}</div>
+  ${tabs([['', 'All'], ['fav', 'Favourites'], ['own', 'Our family']], filter.set || '', 'set')}
   <div id="list">${dishList()}</div>`;
 }
 function eaten(date, p, key = 'kcal') {
@@ -131,15 +136,14 @@ function ring(p) {
   <div class="macros">${[['protein', 'Protein'], ['carbs', 'Carbs'], ['fat', 'Fat']].map(([k, t]) => `<span><b>${Math.round(eaten(today(), p, k))}g</b>${t}</span>`).join('')}</div></div>`;
 }
 function vHome() {
-  const tabs = [['surprise', '✨ Suggestions'], ['fridge', '🧊 From my fridge'], ['kcal', '🔥 Calorie goal']].map(([k, t]) => `<button class="${ideas.mode === k ? 'on' : ''}" data-act="mode" data-v="${k}">${t}</button>`).join('');
   let body = '';
   if (ideas.mode === 'fridge') {
     const f = getFridge();
     const names = [...new Set([...Object.keys(FOODS), ...recipes().flatMap(r => r.ing.map(i => i.n.toLowerCase()))])].filter(n => !staple(n)).sort();
     const ranked = recipes().map(r => { const need = r.ing.filter(i => !staple(i.n)); const miss = need.filter(i => !f.includes(i.n.toLowerCase())); return { r, miss, score: need.length ? 1 - miss.length / need.length : 0 }; }).filter(x => x.score > 0).sort((a, b) => b.score - a.score || a.miss.length - b.miss.length).slice(0, 12);
-    body = `<p class="muted">Basics like oil, soy sauce, garlic, eggs and rice are assumed.</p><form id="fridgeform" class="row"><input id="fadd" list="foods" placeholder="Add an ingredient"><button>Add</button></form><datalist id="foods">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    body = `<p class="muted">Basics like oil, soy sauce, garlic, eggs and rice are assumed.</p><form id="fridgeform" class="row"><input id="fadd" list="foods" placeholder="Add an ingredient"><button class="link">Add</button></form><datalist id="foods">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
     <div class="chips wrap">${f.map(n => `<button class="chip on" data-act="unfridge" data-v="${esc(n)}">${esc(n)} ✕</button>`).join('')}</div>
-    ${grid(ranked.map(x => tile(x.r, x.miss.length ? `Need: ${x.miss.map(i => esc(i.n)).join(', ')}` : '✅ You have everything')), 'Add what you have to see matches.')}`;
+    ${grid(ranked.map(x => tile(x.r, x.miss.length ? `Need: ${x.miss.map(i => esc(i.n)).join(', ')}` : 'You have everything')), 'Add what you have to see matches.')}`;
   } else if (ideas.mode === 'kcal') {
     const g = getGoals(), who = ideas.who || me, left = Math.round(g[who] - eaten(today(), who)), target = ideas.target ?? Math.max(0, Math.min(left, Math.round(g[who] * 0.4)));
     const fits = recipes().filter(r => nutrition(r).kcal <= target && !r.cats.includes('Rice')).sort((a, b) => nutrition(b).protein - nutrition(a).protein);
@@ -157,10 +161,11 @@ function vHome() {
       const soup = pick(r => r.cats.includes('Soup') && !r.cats.includes('Noodles'));
       ideas.picks = [main, veg, soup, recipe('s-rice')].filter(Boolean).map(r => r.id);
     }
-    body = `${grid(ideas.picks.map(recipe).filter(Boolean).map(r => tile(r)), '')}<div class="row"><button class="ghost" data-act="reshuffle">↻ Shuffle</button><button data-act="addall">Plan this dinner</button></div>`;
+    const [main, ...rest] = ideas.picks.map(recipe).filter(Boolean);
+    body = `${main ? `<article class="feature" data-act="open" data-id="${esc(main.id)}">${art(main, 960)}<div><h2>${esc(main.name)}</h2><p>${total(main)} min · ${nutrition(main).kcal} kcal</p></div></article>` : ''}${grid(rest.map(r => tile(r)), '')}<button class="cta" data-act="addall">Plan this dinner</button><button class="link center" data-act="reshuffle">Show me something else</button>`;
   }
-  const h = new Date().getHours();
-  return `<p class="muted">Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}, ${me}</p><h2>What shall we cook?</h2><div class="seg">${tabs}</div>${body}`;
+  const day = new Date().toLocaleDateString('en-SG', { weekday: 'long' });
+  return `<p class="kicker">${day} · ${esc(me)}</p><h1>What shall we cook?</h1>${tabs([['surprise', 'For you'], ['fridge', 'Fridge'], ['kcal', 'Calories']], ideas.mode, 'mode')}${body}`;
 }
 function chart(r, k) {
   const uses = r.builtin && USES[r.id] ? USES[r.id].split('|').map(s => s.split(',').filter(Boolean)) : null;
@@ -171,28 +176,21 @@ function chart(r, k) {
     if (x < 0) x = t.findIndex(s => s.includes(n) || s.includes(n.split(' ').pop()));
     return Math.max(0, x);
   });
-  const rows = r.ing.map((i, n) => ({ i, at: at[n] })).sort((a, b) => a.at - b.at);
-  return `<div class="scroll"><table class="chart">${rows.map((row, n) => `<tr><th>${num(row.i.q * k)} ${row.i.u} ${esc(row.i.n)}</th>${r.steps.map((s, c) => {
-    const end = rows.filter(x => x.at <= c).length;
-    if (row.at > c) return n === rows.findIndex(x => x.at > c) ? `<td class="blank" rowspan="${rows.length - end}"></td>` : '';
-    return n === 0 ? `<td rowspan="${end}">${esc(s.text)}<small>${s.min} min</small></td>` : '';
-  }).join('')}</tr>`).join('')}</table></div>`;
+  return `<ol class="flowchart">${r.steps.map((s, c) => { const add = r.ing.filter((_, n) => at[n] === c); return `<li>${add.length ? `<div class="adds">${add.map(i => `<span>${num(i.q * k)} ${i.u} ${esc(i.n)}</span>`).join('')}</div>` : ''}<p>${esc(s.text)}</p><small>${s.min} min${s.off ? ' · hands-off' : ''}</small></li>`; }).join('')}</ol>`;
 }
 function vRecipe() {
   const r = recipe(view.id); if (!r) return '<p>Recipe not found.</p>';
-  const n = view.servings || r.serves, k = n / r.serves, nu = nutrition(r), off = r.steps.filter(s => s.off).reduce((a, s) => a + s.min, 0), mode = view.mode || 'list';
-  return `<button class="small ghost" data-act="tab" data-v="dishes">‹ Recipes</button><div class="split"><div>
-  <div class="row"><h2>${esc(r.name)}</h2><button class="round ${favs().includes(r.id) ? 'fav' : ''}" data-act="fav" data-id="${esc(r.id)}">${favs().includes(r.id) ? '♥' : '♡'}</button></div>
-  <div class="facts"><span>Skill<b class="orange">${level(r)}</b></span><span>Total time<b class="green">${total(r)} min</b></span><span>Servings<b><button class="mini" data-act="serv" data-v="-1">−</button> ${n} <button class="mini" data-act="serv" data-v="1">＋</button></b></span></div>
-  <div class="hero">${art(r)}</div><label class="filebtn">📷 ${covers()[r.id] ? 'Change' : 'Add'} dish photo<input type="file" id="cover" accept="image/*"></label>
-  <div class="flow"><span>Hands-on<b>${total(r) - off} min</b></span><span>Hands-off<b>${off} min</b></span><span>Total<b>${total(r)} min</b></span></div>
-  <div class="facts"><span>Calories<b>${nu.kcal}</b></span><span>Protein<b>${nu.protein}g</b></span><span>Carbs<b>${nu.carbs}g</b></span><span>Fat<b>${nu.fat}g</b></span></div>
-  ${nu.unknown.length ? `<p class="warn">Not counted in calories: ${nu.unknown.map(esc).join(', ')}</p>` : ''}</div><div>
-  <div class="seg">${[['list', 'Recipe'], ['chart', 'One-glance chart']].map(([m, t]) => `<button class="${mode === m ? 'on' : ''}" data-act="rmode" data-v="${m}">${t}</button>`).join('')}</div>
-  ${mode === 'chart' ? chart(r, k) : `<div class="card"><table class="ings">${r.ing.map(i => `<tr><td>${num(i.q * k)} ${i.u}</td><td>${esc(i.n)}</td></tr>`).join('')}</table></div><h3>Method</h3><ol>${r.steps.map(s => `<li>${esc(s.text)} <span class="muted">${s.min} min${s.off ? ', hands-off' : ''}</span></li>`).join('')}</ol>`}
-  <button class="cta wide" data-act="cookone" data-id="${esc(r.id)}">▶ Start cooking</button>
-  <div class="row"><button class="ghost" data-act="add" data-id="${esc(r.id)}">＋ Plan</button><button class="ghost" data-act="edit" data-id="${esc(r.id)}">Edit</button><button class="danger" data-act="delrecipe" data-id="${esc(r.id)}">Delete</button></div></div></div>
-  <h3>Our feedback</h3>${remarksFor(r.id).map(x => `<div class="card"><span class="star">${stars(x.rating)}</span> <b>${esc(x.by)}</b> <span class="muted">${esc(x.date)}</span><div>${esc(x.text)}</div></div>`).join('') || '<p class="muted">No remarks yet.</p>'}`;
+  const n = view.servings || r.serves, k = n / r.serves, nu = nutrition(r), mode = view.mode || 'list', fav = favs().includes(r.id), p = PHOTOS[r.id];
+  const body = mode === 'chart' ? chart(r, k) : mode === 'method' ? `<ol class="method">${r.steps.map(s => `<li>${esc(s.text)}<small>${s.min} min${s.off ? ' · hands-off' : ''}</small></li>`).join('')}</ol>` : `<div class="rows">${r.ing.map(i => `<div class="ln"><span>${esc(i.n)}</span><b>${num(i.q * k)} ${i.u}</b></div>`).join('')}</div>`;
+  return `<div class="top">${art(r, 960)}<button class="over left" data-act="tab" data-v="dishes" aria-label="Back to recipes">${SVG('<path d="M15 5l-7 7 7 7"/>')}</button><button class="over right ${fav ? 'fav' : ''}" data-act="fav" data-id="${esc(r.id)}" aria-label="Favourite">${HEART(fav)}</button></div>
+  <div class="sheet"><h1>${esc(r.name)}</h1><p class="muted">${total(r)} min · ${level(r)} · ${nu.kcal} kcal per serving</p><p class="muted">Protein ${nu.protein}g · Carbs ${nu.carbs}g · Fat ${nu.fat}g</p>
+  ${nu.unknown.length ? `<p class="warn">Not counted in calories: ${nu.unknown.map(esc).join(', ')}</p>` : ''}
+  <div class="ln"><span>Servings</span><div class="stepper"><button data-act="serv" data-v="-1" aria-label="Fewer">−</button><b>${n}</b><button data-act="serv" data-v="1" aria-label="More">+</button></div></div>
+  ${tabs([['list', 'Ingredients'], ['method', 'Method'], ['chart', 'Chart']], mode, 'rmode')}${body}
+  <button class="cta" data-act="cookone" data-id="${esc(r.id)}">Start cooking</button><button class="cta alt" data-act="add" data-id="${esc(r.id)}">Add to plan</button>
+  <div class="links"><button class="link" data-act="edit" data-id="${esc(r.id)}">Edit</button><label class="link">${covers()[r.id] ? 'Change photo' : 'Use our photo'}<input type="file" id="cover" accept="image/*"></label><button class="link del" data-act="delrecipe" data-id="${esc(r.id)}">Delete</button></div>
+  <h2>Our feedback</h2>${remarksFor(r.id).map(x => `<div class="card"><span class="star">${stars(x.rating)}</span> <b>${esc(x.by)}</b> <span class="muted">${esc(x.date)}</span><div>${esc(x.text)}</div></div>`).join('') || '<p class="muted">No remarks yet.</p>'}
+  ${p && !covers()[r.id] ? `<p class="credit">Stock photo: ${esc(p[1])}, ${esc(p[2])}, via <a href="https://commons.wikimedia.org/wiki/File:${esc(p[3])}" target="_blank" rel="noopener">Wikimedia Commons</a></p>` : ''}</div>`;
 }
 function ingRow(i = { q: '', u: 'g', n: '' }) {
   return `<div class="ing"><input class="iq" type="number" step="any" min="0" placeholder="Qty" value="${esc(i.q)}"><select class="iu">${UNITS.map(u => `<option ${u === i.u ? 'selected' : ''}>${u}</option>`).join('')}</select><input class="in" list="allfoods" placeholder="Ingredient" value="${esc(i.n)}"><input class="ik" type="number" placeholder="kcal/100g" title="Only for ingredients not in the list" value="${esc(i.kcal100 ?? '')}"></div>`;
@@ -202,31 +200,30 @@ function stepRow(s = { min: '', off: false, text: '' }) {
 }
 function vEdit() {
   const r = view.id ? recipe(view.id) : { name: '', cats: [], serves: 2, ing: [{ q: '', u: 'g', n: '' }], steps: [{ min: '', off: false, text: '' }] };
-  return `<button class="small" data-act="tab" data-v="dishes">‹ Cancel</button><h2>${view.id ? 'Edit recipe' : 'New recipe'}</h2><form id="rform">
+  return `<button class="link" data-act="tab" data-v="dishes">Cancel</button><h1>${view.id ? 'Edit recipe' : 'New recipe'}</h1><form id="rform">
   <label>Name<input id="rname" required value="${esc(r.name)}"></label><label>Serves<input id="rserves" type="number" min="1" required value="${r.serves}"></label>
   <div class="chips wrap">${CATS.map(c => `<label class="chip"><input type="checkbox" name="cat" value="${esc(c)}" ${r.cats.includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</div>
-  <h3>Ingredients</h3><p class="muted">Fill kcal/100g only if the ingredient isn't in the suggestions (check the packet).</p><datalist id="allfoods">${Object.keys(FOODS).map(n => `<option value="${esc(n)}">`).join('')}</datalist><div id="ings">${r.ing.map(ingRow).join('')}</div><button type="button" class="small" data-act="ingrow">＋ Ingredient</button>
-  <h3>Steps, in order</h3><div id="steps">${r.steps.map(stepRow).join('')}</div><button type="button" class="small" data-act="steprow">＋ Step</button>
-  <button class="wide">Save recipe</button></form>`;
+  <h3>Ingredients</h3><p class="muted">Fill kcal/100g only if the ingredient isn't in the suggestions (check the packet).</p><datalist id="allfoods">${Object.keys(FOODS).map(n => `<option value="${esc(n)}">`).join('')}</datalist><div id="ings">${r.ing.map(ingRow).join('')}</div><button type="button" class="link" data-act="ingrow">Add ingredient</button>
+  <h3>Steps, in order</h3><div id="steps">${r.steps.map(stepRow).join('')}</div><button type="button" class="link" data-act="steprow">Add step</button>
+  <button class="cta">Save recipe</button></form>`;
 }
 const planDishes = p => p.dishes.map(d => ({ ...d, r: recipe(d.rid) })).filter(d => d.r);
 function vPlan() {
   const p = getPlan(), ds = planDishes(p);
-  if (!ds.length) return '<h2>Meal plan</h2><p class="muted">Add dishes from Tonight or Recipes. Your timeline appears here.</p>';
+  if (!ds.length) return '<h1>Plan</h1><p class="muted">Add dishes from Tonight or Recipes and your timeline appears here.</p><button class="cta" data-act="tab" data-v="dishes">Browse recipes</button>';
   const date = p.date && p.date >= today() ? p.date : today(), serve = new Date(`${date}T${p.time}`);
   const steps = schedule(ds, p.cooks), at = m => new Date(+serve + m * 6e4).toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' });
   const first = steps[0].start, late = new Date(+serve + first * 6e4) < Date.now();
-  return `<h2>Meal plan</h2>${ds.map(d => `<div class="card row"><div class="thumb">${art(d.r)}</div><div class="grow" data-act="open" data-id="${esc(d.rid)}"><b>${esc(d.r.name)}</b><div class="muted">${nutrition(d.r).kcal} kcal per serving</div></div><span class="nowrap"><button class="mini" data-act="pserv" data-id="${esc(d.rid)}" data-v="-1">−</button> ${d.servings}p <button class="mini" data-act="pserv" data-id="${esc(d.rid)}" data-v="1">＋</button> <button class="mini" data-act="premove" data-id="${esc(d.rid)}">✕</button></span></div>`).join('')}
-  <div class="row"><label>Date<input type="date" id="pdate" value="${date}"></label><label>Eat at<input type="time" id="ptime" value="${p.time}"></label><label class="narrow">Cooks<select id="pcooks">${[1, 2].map(n => `<option ${p.cooks === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-  <p class="${late ? 'warn' : 'muted'}">Start at <b>${at(first)}</b> (${-first} min before eating).${late ? ' That time has passed, so eat later or use 2 cooks.' : ''} Check you have enough burners for steps that overlap.</p>
-  <button class="cta wide" data-act="cookplan">▶ Start cooking</button>
-  <div class="row"><button class="ghost" data-act="tab" data-v="shop">🛒 Shopping list</button><button class="ghost" data-act="logplan">📔 Log as eaten</button></div>
-  <h3>Working backwards</h3>${steps.map(s => `<div class="line"><b>${at(s.start)}</b><div>${esc(s.dish)} <span class="tag">${s.min} min${s.off ? ' hands-off' : p.cooks === 2 ? ' · ' + PEOPLE[s.cook] : ''}</span><br><span class="muted">${esc(s.text)}</span></div></div>`).join('')}
-  <div class="line"><b>${at(0)}</b><div>Eat! 🍽️</div></div><button class="small danger" data-act="clearplan">Clear plan</button>`;
+  return `<h1>Plan</h1><div class="group">${ds.map(d => `<div class="ln dish"><div class="thumb">${art(d.r)}</div><div class="grow" data-act="open" data-id="${esc(d.rid)}"><b>${esc(d.r.name)}</b><button class="link del" data-act="premove" data-id="${esc(d.rid)}">Remove</button></div><div class="stepper"><button data-act="pserv" data-id="${esc(d.rid)}" data-v="-1" aria-label="Fewer">−</button><b>${d.servings}</b><button data-act="pserv" data-id="${esc(d.rid)}" data-v="1" aria-label="More">+</button></div></div>`).join('')}</div>
+  <div class="group"><label class="ln">Date<input type="date" id="pdate" value="${date}"></label><label class="ln">Eat at<input type="time" id="ptime" value="${p.time}"></label><label class="ln">Cooks<select id="pcooks">${[1, 2].map(n => `<option ${p.cooks === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+  <p class="${late ? 'warn' : 'muted'}">Start at <b>${at(first)}</b>, ${-first} min before eating.${late ? ' That time has passed, so eat later or use 2 cooks.' : ''} Check you have enough burners.</p>
+  <button class="cta" data-act="cookplan">Start cooking</button><button class="cta alt" data-act="tab" data-v="shop">Shopping list</button>
+  <h2>Working backwards</h2><div class="group">${steps.map(s => `<div class="line"><b>${at(s.start)}</b><div><strong>${esc(s.dish)}</strong><br><span class="muted">${esc(s.text)} · ${s.min} min${s.off ? ' hands-off' : p.cooks === 2 ? ' · ' + PEOPLE[s.cook] : ''}</span></div></div>`).join('')}<div class="line"><b>${at(0)}</b><div><strong>Eat</strong></div></div></div>
+  <div class="links"><button class="link" data-act="logplan">Log as eaten</button><button class="link del" data-act="clearplan">Clear plan</button></div>`;
 }
 function vShop() {
   const p = getPlan(), list = shopping(p);
-  return `<h2>Shopping list</h2>${list.length ? `<p class="muted">For ${planDishes(p).map(d => esc(d.r.name)).join(', ')}. Tick what you've bought or have.</p><div class="card">${list.map(i => `<label class="check ${p.ticks[i.key] ? 'done' : ''}"><input type="checkbox" data-tick="${esc(i.key)}" ${p.ticks[i.key] ? 'checked' : ''}><span><b>${num(i.q)} ${i.u}</b> ${esc(i.n)}${have(i.n) ? ' <span class="tag">in fridge</span>' : staple(i.n) ? ' <span class="tag">basic</span>' : ''}<br><span class="muted">${[...i.for].map(esc).join(', ')}</span></span></label>`).join('')}</div><button class="ghost" data-act="copylist">Copy list</button>` : '<p class="muted">Plan a meal and its ingredients appear here.</p>'}`;
+  return `<h1>Shopping</h1>${list.length ? `<p class="muted">For ${planDishes(p).map(d => esc(d.r.name)).join(', ')}. Tick what you've bought or have.</p><div class="group pad">${list.map(i => `<label class="check ${p.ticks[i.key] ? 'done' : ''}"><input type="checkbox" data-tick="${esc(i.key)}" ${p.ticks[i.key] ? 'checked' : ''}><span><b>${num(i.q)} ${i.u}</b> ${esc(i.n)}${have(i.n) ? ' <span class="tag">in fridge</span>' : staple(i.n) ? ' <span class="tag">basic</span>' : ''}<br><span class="muted">${[...i.for].map(esc).join(', ')}</span></span></label>`).join('')}</div><button class="cta alt" data-act="copylist">Copy list</button>` : '<p class="muted">Plan a meal and its ingredients appear here.</p>'}`;
 }
 
 /* ---------- cook mode: live timeline ---------- */
@@ -248,12 +245,12 @@ function vCook() {
   const { c, ds, steps, len } = d, t = Math.min(elapsed(c), len), one = ds.length === 1;
   const lanes = one ? steps.map((s, i) => ({ name: s.text.split(/[,;.]/)[0], steps: [s] })) : ds.map(x => ({ name: x.r.name, steps: steps.filter(s => s.dish === x.r.name) }));
   const now = steps.filter(s => s.a <= t && t < s.b), next = steps.find(s => s.a > t);
-  return `<div class="row"><button class="small ghost" data-act="tab" data-v="plan">‹ Plan</button><div class="clock"><span>COOK STAGE</span><b>${mmss(t)} / ${mmss(len)}</b></div><button class="small ghost" data-act="speak">🔊</button></div>
-  <div class="gantt">${lanes.map(l => `<div class="lane"><div class="name">${esc(l.name)}</div><div class="track">${l.steps.map(s => `<div class="bar ${s.b <= t ? 'past' : s.a <= t ? 'now' : ''}" style="left:${s.a / len * 100}%;width:${(s.b - s.a) / len * 100}%">${s.min}′${s.b <= t ? ' ✓' : s.off ? ' ◷' : ''}</div>`).join('')}<i style="left:${t / len * 100}%"></i></div></div>`).join('')}</div>
-  ${t >= len ? '<div class="nowcard"><small>DONE</small>Time to eat! 🍽️</div>' : now.map(s => `<div class="nowcard"><small>CURRENT STEP · ${esc(s.dish)}${c.cooks === 2 && !s.off ? ' · ' + PEOPLE[s.cook] : ''} · ${mmss(s.b - t)} left</small>${esc(s.text)}</div>`).join('') || '<div class="nowcard"><small>WAIT</small>Nothing to do right now.</div>'}
+  return `<div class="row"><button class="link" data-act="tab" data-v="plan">‹ Plan</button><div class="clock"><span>COOK STAGE</span><b>${mmss(t)} / ${mmss(len)}</b></div><button class="link" data-act="speak" aria-label="Read aloud">${SOUND}</button></div>
+  <div class="gantt">${lanes.map(l => `<div class="lane"><div class="name">${esc(l.name)}</div><div class="track">${l.steps.map(s => `<div class="bar ${s.b <= t ? 'past' : s.a <= t ? 'now' : ''}" style="left:${s.a / len * 100}%;width:${(s.b - s.a) / len * 100}%">${s.min}′${s.b <= t ? ' ✓' : ''}</div>`).join('')}<i style="left:${t / len * 100}%"></i></div></div>`).join('')}</div>
+  ${t >= len ? '<div class="nowcard"><small>DONE</small>Time to eat!</div>' : now.map(s => `<div class="nowcard"><small>CURRENT STEP · ${esc(s.dish)}${c.cooks === 2 && !s.off ? ' · ' + PEOPLE[s.cook] : ''} · ${mmss(s.b - t)} left</small>${esc(s.text)}</div>`).join('') || '<div class="nowcard"><small>WAIT</small>Nothing to do right now.</div>'}
   ${next ? `<p class="muted">Next in ${mmss(next.a - t)}: ${esc(next.dish)}, ${esc(next.text)}</p>` : ''}
-  <div class="player"><button class="round" data-act="jump" data-v="-1" aria-label="Previous step">⏮</button><button class="round big" data-act="play" aria-label="Play or pause">${c.since ? '⏸' : '▶'}</button><button class="round" data-act="jump" data-v="1" aria-label="Next step">⏭</button></div>
-  <div class="row"><button class="ghost" data-act="logcook">📔 Log this meal</button><button class="danger" data-act="stopcook">Stop</button></div>`;
+  <div class="player"><button class="round" data-act="jump" data-v="-1" aria-label="Previous step">${PREV}</button><button class="round big" data-act="play" aria-label="Play or pause">${c.since ? PAUSE : PLAY}</button><button class="round" data-act="jump" data-v="1" aria-label="Next step">${NEXT}</button></div>
+  <button class="cta alt" data-act="logcook">Log this meal</button><button class="link del center" data-act="stopcook">Stop cooking</button>`;
 }
 function tick() {
   if (view.tab !== 'cook') return;
@@ -268,43 +265,49 @@ function tick() {
 /* ---------- journal ---------- */
 function vJournal() {
   const meals = live('meal').sort((a, b) => (b.data.date + b.data.time).localeCompare(a.data.date + a.data.time));
-  return `<h2>Food journal</h2><div class="grid two">${PEOPLE.map(ring).join('')}</div>
+  return `<h1>Journal</h1><div class="grid two">${PEOPLE.map(ring).join('')}</div>
   <p class="muted">Today, from logged meals. 7-day average per logged day: ${PEOPLE.map(p => { const days = [...new Set(meals.filter(m => (Date.now() - new Date(m.data.date)) < 7 * 864e5).map(m => m.data.date))]; return `${p} ${days.length ? Math.round(days.reduce((a, d) => a + eaten(d, p), 0) / days.length) : '–'}`; }).join(' · ')} kcal.</p>
-  <button class="wide" data-act="newlog">＋ Log a meal</button>
-  ${grid(meals.map(m => `<article class="tile" data-act="meal" data-id="${esc(m.id)}"><div class="pic">${m.data.photos[0] ? `<img class="art" data-photo="${esc(m.data.photos[0])}" alt="">` : '<div class="art t2"><span>🍽️</span></div>'}<h4>${esc(m.data.title)} · ${esc(m.data.date.slice(5).split('-').reverse().join('/'))}</h4></div><div class="muted pad">${m.data.dishes.map(d => esc(d.name)).join(', ')}</div></article>`), 'Nothing logged yet.')}`;
+  <button class="cta" data-act="newlog">Log a meal</button>
+  ${grid(meals.map(m => { const first = recipe(m.data.dishes[0]?.rid); return `<article class="tile" data-act="meal" data-id="${esc(m.id)}"><div class="pic">${m.data.photos[0] ? `<img class="art" data-photo="${esc(m.data.photos[0])}" alt="">` : first ? art(first) : '<div class="art none">M</div>'}</div><h3>${esc(m.data.title)} · ${esc(m.data.date.slice(5).split('-').reverse().join('/'))}</h3><p class="muted">${m.data.dishes.map(d => esc(d.name)).join(', ')}</p></article>`; }), 'Nothing logged yet.')}`;
 }
 function vLog() {
   const chosen = view.rids || [];
-  return `<button class="small" data-act="tab" data-v="journal">‹ Cancel</button><h2>Log a meal</h2><form id="lform">
+  return `<button class="link" data-act="tab" data-v="journal">Cancel</button><h1>Log a meal</h1><form id="lform">
   <div class="row"><label>Date<input type="date" id="ldate" value="${today()}" required></label><label>Meal<select id="ltitle">${['Dinner', 'Lunch', 'Breakfast', 'Snack'].map(t => `<option>${t}</option>`).join('')}</select></label></div>
   <label>Add a dish<select id="ladd"><option value="">Choose…</option>${recipes().map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}</select></label>
   ${chosen.map(id => recipe(id)).filter(Boolean).map(r => `<div class="card ldish" data-id="${esc(r.id)}"><b>${esc(r.name)}</b><div class="row">${PEOPLE.map(p => `<label>${p}'s servings<input type="number" min="0" step="0.25" data-p="${p}" value="1"></label>`).join('')}</div></div>`).join('')}
-  <label>Photos<input type="file" id="lphotos" accept="image/*" multiple></label><button class="wide">Save to journal</button></form>`;
+  <label>Photos<input type="file" id="lphotos" accept="image/*" multiple></label><button class="cta">Save to journal</button></form>`;
 }
 function vMeal() {
   const m = ITEMS.find(i => i.id === view.id && !i.deleted); if (!m) return '<p>Meal not found.</p>';
-  return `<button class="small" data-act="tab" data-v="journal">‹ Back</button><h2>${esc(m.data.title)} · ${esc(m.data.date)}</h2>
+  return `<button class="link" data-act="tab" data-v="journal">‹ Back</button><h1>${esc(m.data.title)} · ${esc(m.data.date)}</h1>
   <div class="photos big">${m.data.photos.map(p => `<img data-photo="${esc(p)}" alt="Meal photo">`).join('')}</div><label>Add photos<input type="file" id="morephotos" accept="image/*" multiple></label>
   ${m.data.dishes.map(d => `<div class="card"><b>${esc(d.name)}</b><div class="muted">≈${d.kcal} kcal/serving · ${PEOPLE.map(p => `${p} ${d.ate[p] || 0}`).join(', ')} servings</div>
   ${remarksFor(d.rid).filter(x => x.meal === m.id).map(x => `<p><span class="star">${stars(x.rating)}</span> <b>${esc(x.by)}:</b> ${esc(x.text)}</p>`).join('')}
-  <form class="remark" data-rid="${esc(d.rid)}"><div class="row"><select name="rating"><option value="0">Rating…</option>${[5, 4, 3, 2, 1].map(n => `<option value="${n}">${'★'.repeat(n)}</option>`).join('')}</select><span class="muted">as ${me}</span></div><textarea name="text" rows="2" placeholder="e.g. less soy next time, cook 2 min longer"></textarea><button class="small">Save remark</button></form></div>`).join('')}
-  ${m.data.photos[0] ? `<p class="muted">Use the first photo as the cover for:</p><div class="chips wrap">${m.data.dishes.map(d => `<button class="chip" data-act="setcover" data-id="${esc(d.rid)}">${esc(d.name)}</button>`).join('')}</div>` : ''}<button class="small danger" data-act="delmeal">Delete this meal</button>`;
+  <form class="remark" data-rid="${esc(d.rid)}"><div class="row"><select name="rating"><option value="0">Rating…</option>${[5, 4, 3, 2, 1].map(n => `<option value="${n}">${'★'.repeat(n)}</option>`).join('')}</select><span class="muted">as ${me}</span></div><textarea name="text" rows="2" placeholder="e.g. less soy next time, cook 2 min longer"></textarea><button class="link">Save remark</button></form></div>`).join('')}
+  ${m.data.photos[0] ? `<p class="muted">Use the first photo as the cover for:</p><div class="chips wrap">${m.data.dishes.map(d => `<button class="chip" data-act="setcover" data-id="${esc(d.rid)}">${esc(d.name)}</button>`).join('')}</div>` : ''}<button class="link del center" data-act="delmeal">Delete this meal</button>`;
 }
 function vSettings() {
   const g = getGoals();
-  return `<h2>Settings</h2><label>This phone belongs to<select id="me">${PEOPLE.map(p => `<option ${me === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
-  <h3>Daily calorie goals</h3><form id="gform">${PEOPLE.map(p => `<label>${p}<input type="number" name="${p}" min="0" required value="${g[p]}"></label>`).join('')}<button>Save goals</button></form>
-  <p class="muted">Calories are estimates from raw ingredient weights, not lab values. They assume you eat all the sauce and oil.</p>
-  <h3>Data</h3><p class="muted">${Store.cloud ? 'Shared through your Google Sheet and Drive.' : 'Saved on this device only. See SETUP.md to share between phones.'} A backup includes photos.</p>
-  <div class="row"><button data-act="export">Save backup</button><label class="filebtn">Restore backup<input type="file" id="restore" accept="application/json,.json"></label></div>${Store.cloud ? '<button class="small danger" data-act="signout">Disconnect this phone</button>' : ''}`;
+  return `<h1>Settings</h1><h4>THIS PHONE</h4><div class="group"><label class="ln">Belongs to<select id="me">${PEOPLE.map(p => `<option ${me === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label></div>
+  <h4>DAILY CALORIE GOALS</h4><form id="gform"><div class="group">${PEOPLE.map(p => `<label class="ln">${p}<input type="number" inputmode="numeric" name="${p}" min="0" required value="${g[p]}"></label>`).join('')}</div><button class="cta">Save goals</button></form>
+  <p class="note">Calories are estimates from raw ingredient weights and assume you eat all the sauce and oil.</p>
+  <h4>BACKUP</h4><div class="group"><button class="ln act" data-act="export">Save backup<span>›</span></button><label class="ln act">Restore backup<span>›</span><input type="file" id="restore" accept="application/json,.json"></label></div>
+  <p class="note">${Store.cloud ? 'Shared through your Google Sheet and Drive.' : 'Saved on this device only.'} A backup includes photos.</p>
+  <div class="group"><button class="ln act" data-act="tab" data-v="credits">Photo credits<span>›</span></button></div>
+  ${Store.cloud ? '<div class="group"><button class="ln del center" data-act="signout">Disconnect this phone</button></div>' : ''}`;
+}
+function vCredits() {
+  return `<button class="link" data-act="tab" data-v="settings">‹ Settings</button><h1>Photo credits</h1><p class="note">Stock photos from Wikimedia Commons, shown cropped. Some are close matches and not the exact dish.</p><div class="group">${recipes().filter(r => PHOTOS[r.id]).map(r => { const p = PHOTOS[r.id]; return `<a class="ln credits" href="https://commons.wikimedia.org/wiki/File:${esc(p[3])}" target="_blank" rel="noopener"><span>${esc(r.name)}<small>${esc(p[1])} · ${esc(p[2])}</small></span><b>›</b></a>`; }).join('')}</div>`;
 }
 
 
 /* ---------- render & events ---------- */
-const VIEWS = { home: vHome, dishes: vDishes, shop: vShop, cook: vCook, plan: vPlan, journal: vJournal, settings: vSettings, recipe: vRecipe, edit: vEdit, log: vLog, meal: vMeal };
+const VIEWS = { home: vHome, dishes: vDishes, shop: vShop, cook: vCook, plan: vPlan, journal: vJournal, settings: vSettings, recipe: vRecipe, edit: vEdit, log: vLog, meal: vMeal, credits: vCredits };
 function render(top) {
+  document.body.classList.toggle('full', view.tab === 'recipe');
   $('#main').innerHTML = VIEWS[view.tab]();
-  const sec = { recipe: 'dishes', edit: 'dishes', log: 'journal', meal: 'journal', cook: 'plan' }[view.tab] || view.tab;
+  const sec = { recipe: 'dishes', edit: 'dishes', log: 'journal', meal: 'journal', cook: 'plan', credits: 'settings' }[view.tab] || view.tab;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === sec));
   document.querySelectorAll('img[data-photo]').forEach(async i => { const id = i.dataset.photo; i.src = await Store.photoURL(i.closest('.big, .hero') ? id : thumbId(id)); });
   if (top) scrollTo(0, 0);
@@ -353,7 +356,7 @@ document.addEventListener('click', async ev => {
   const { act, id, v } = el.dataset;
   try {
     if (act === 'tab') go(v);
-    else if (act === 'fav') { const f = favs(); await save('state', 'favs', { ids: f.includes(id) ? f.filter(x => x !== id) : [...f, id] }); render(); }
+    else if (act === 'fav') { ev.stopPropagation(); const f = favs(); await save('state', 'favs', { ids: f.includes(id) ? f.filter(x => x !== id) : [...f, id] }); render(); }
     else if (act === 'set') { filter.set = v; render(); }
     else if (act === 'rmode') { view.mode = v; render(); }
     else if (act === 'cookone') startCook([{ rid: id, servings: view.servings || 2 }], 1);
@@ -441,7 +444,7 @@ document.addEventListener('visibilitychange', async () => {
 });
 (async () => {
   try {
-    if (!await Store.init()) { document.querySelector('nav').hidden = true; document.querySelector('header button').hidden = true; $('#main').innerHTML = '<h2>Connect this phone</h2><p class="muted">Paste your kitchen key once.</p><form id="login"><input id="key" type="password" autocomplete="off" required placeholder="Kitchen key"><button class="wide">Connect</button></form>'; return; }
+    if (!await Store.init()) { document.querySelector('nav').hidden = true; document.querySelector('header button').hidden = true; $('#main').innerHTML = '<h2>Connect this phone</h2><p class="muted">Paste your kitchen key once.</p><form id="login"><input id="key" type="password" autocomplete="off" required placeholder="Kitchen key"><button class="cta">Connect</button></form>'; return; }
     const last = await Store.cached();
     if (last) { ITEMS = last; render(); }
     try { ITEMS = await Store.all(); } catch (e) { if (!last) throw e; toast('Offline: showing the last saved copy'); }
